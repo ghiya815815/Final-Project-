@@ -1,0 +1,563 @@
+{
+  "name": "manajemen cuti kompleks with capacity cheking notion",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Pengajuan cuti karyawan",
+        "formDescription": "Isi lah form dibawah ini dengan data yang benar",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Nama"
+            },
+            {
+              "fieldLabel": "Divisi",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "IT"
+                  },
+                  {
+                    "option": "Manager"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Tanggal mulai",
+              "fieldType": "date"
+            },
+            {
+              "fieldLabel": "Tanggal selesai",
+              "fieldType": "date"
+            },
+            {
+              "fieldLabel": "Alasan"
+            },
+            {
+              "fieldLabel": "Email"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        -1040,
+        96
+      ],
+      "id": "8fe19e07-674d-4433-a70e-4149b56446fc",
+      "name": "On form submission",
+      "webhookId": "d5d2f8c4-e849-4f0d-b6e9-e0be3d40a5e4"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "finalbos.g4@gmail.com",
+          "mode": "list",
+          "cachedResultName": "finalbos.g4@gmail.com"
+        },
+        "timeMin": "={{ $('On form submission').item.json['Tanggal mulai'] }}",
+        "timeMax": "={{ $('On form submission').item.json['Tanggal selesai'] }}T23:59:59Z",
+        "options": {
+          "query": "Cuti"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        -624,
+        96
+      ],
+      "id": "08e3c497-49e5-438e-8339-e6addb754999",
+      "name": "Get many events",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xNhmRWZUnrB0rNGA",
+          "name": "Google Calendar account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Ambil data dari Notion (Data Pengaju)\nconst notionData = $items(\"Get many database pages\")[0].json;\nconst jatah_cuti = notionData.property_jatah_cuti;\nconst total_anggota = notionData.property_total_anggota;\nconst divisi_pengaju = notionData.property_divisi; // Ambil nama divisi pengaju\nconst notion_id = notionData.id;\nconst email_karyawan = notionData.property_email;\n\n// 2. Ambil data dari form trigger\nconst formData = $items(\"On form submission\")[0].json;\nconst nama = formData.Nama;\nconst start_date = formData['Tanggal mulai'];\nconst end_date = formData['Tanggal selesai'];\n\n// 3. Ambil semua event kalender\nconst events = $input.all();\nlet jumlah_cuti_divisi_sama = 0;\n\n// Logika Filter: Cuma hitung event yang di judulnya ada nama divisinya\n// Asumsinya: Saat approve, judul event kita set \"Cuti: Nama (Divisi)\" \n// atau minimal kita cek apakah event itu relevan.\nif (!(events.length === 1 && Object.keys(events[0].json).length === 0)) {\n    events.forEach(event => {\n        const judulEvent = event.json.summary || \"\";\n        // Kita cek apakah di judul event kalender mengandung nama divisi si pengaju\n        if (judulEvent.toLowerCase().includes(divisi_pengaju.toLowerCase())) {\n            jumlah_cuti_divisi_sama++;\n        }\n    });\n}\n\n// 4. LOGIKA PERSETUJUAN\nlet status_cuti = \"aman\";\nlet pesan_alasan = \"Bisa dilanjut ke atasan.\";\n\nif (jatah_cuti <= 0) {\n    status_cuti = \"tolak\";\n    pesan_alasan = `Maaf ${nama}, jatah cuti kamu sudah habis.`;\n} \n// Sekarang pembandingnya cuma orang dari divisi yang sama\nelse if ((jumlah_cuti_divisi_sama / total_anggota) >= 0.2) {\n    status_cuti = \"tolak\";\n    pesan_alasan = `Maaf, kuota divisi ${divisi_pengaju} sudah penuh (maks 20%).`;\n}\n\nreturn [{\n    json: {\n        status: status_cuti,\n        alasan: pesan_alasan,\n        nama: nama,\n        divisi: divisi_pengaju,\n        email: email_karyawan,\n        notion_id: notion_id,\n        tanggal_mulai: start_date,\n        tanggal_selesai: end_date,\n        sisa_cuti: jatah_cuti\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -432,
+        96
+      ],
+      "id": "690d0dfc-76fe-4872-aca8-8a4655d0c38c",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "muha23231ti@student.nurulfikri.ac.id",
+        "subject": "Pengajuan cuti karyawan",
+        "message": "=<div style=\"font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; padding: 30px 10px; margin: 0;\">\n    <div style=\"max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border: 1px solid #e0e0e0;\">\n        \n        <div style=\"background-color: #2c3e50; color: #ffffff; padding: 20px; text-align: center;\">\n            <h2 style=\"margin: 0; font-size: 20px; letter-spacing: 1px;\">PENGAJUAN CUTI KARYAWAN</h2>\n        </div>\n\n        <div style=\"padding: 30px; color: #333333; line-height: 1.6;\">\n            <p style=\"margin-top: 0; font-size: 16px;\">Halo Tim HR,</p>\n            <p style=\"font-size: 15px;\">Sistem mendeteksi pengajuan cuti baru dengan status <strong><span style=\"color: #27ae60;\">AMAN</span></strong>. Berikut detail pengajuannya:</p>\n\n            <div style=\"background-color: #f8f9fa; border-left: 4px solid #3498db; padding: 15px; margin: 20px 0; border-radius: 4px;\">\n                <p style=\"margin: 5px 0;\"><strong>Nama:</strong> {{ $json.nama }}</p>\n                <p style=\"margin: 5px 0;\"><strong>Tanggal:</strong> {{ $json.tanggal_mulai }} s/d {{ $json.tanggal_selesai }}</p>\n                <p style=\"margin: 5px 0;\"><strong>Sisa Jatah Cuti:</strong> <span style=\"font-weight: bold; color: #e74c3c;\">{{ $json.sisa_cuti }} hari</span></p>\n                <p style=\"margin: 5px 0;\"><strong>Alasan:</strong> {{ $('On form submission').item.json.Alasan }}</p>\n            </div>\n\n            <p style=\"font-size: 15px; margin-bottom: 25px;\">Mohon berikan keputusan akhir dengan menekan salah satu tombol di bawah ini:</p>\n\n            <div style=\"text-align: center; margin-top: 30px;\">\n                <a href=\"https://n8n-pz71xsjktx89.jkt1.sumopod.my.id/webhook-test/92d1ef9d-f827-4bbf-9311-b3ab1a12c66c?action=approve&notion_id={{ $json.notion_id }}&nama={{ $json.nama }}&start={{ $json.tanggal_mulai }}&end={{ $json.tanggal_selesai }}&email={{ $json.email }}&jatah_awal={{ $json.sisa_cuti }}&jumlah_hari={{ (new Date($json.tanggal_selesai) - new Date($json.tanggal_mulai)) / (1000 * 60 * 60 * 24) + 1 }}\" \n                   style=\"display: inline-block; background-color: #27ae60; color: #ffffff; text-decoration: none; padding: 12px 25px; font-size: 14px; font-weight: bold; border-radius: 5px; margin-right: 15px; min-width: 120px;\">\n                   ✅ APPROVE\n                </a>\n                \n                <a href=\"https://n8n-pz71xsjktx89.jkt1.sumopod.my.id/webhook-test/92d1ef9d-f827-4bbf-9311-b3ab1a12c66c?action=reject&notion_id={{ $json.notion_id }}&nama={{ $json.nama }}&email={{ $json.email }}&jatah_awal={{ $json.sisa_cuti }}\" \n                   style=\"display: inline-block; background-color: #e74c3c; color: #ffffff; text-decoration: none; padding: 12px 25px; font-size: 14px; font-weight: bold; border-radius: 5px; min-width: 120px;\">\n                   ❌ REJECT\n                </a>\n            </div>\n        </div>\n\n        <div style=\"background-color: #fcfcfc; padding: 15px; text-align: center; border-top: 1px solid #eeeeee; font-size: 12px; color: #999999;\">\n            <p style=\"margin: 0;\">Email ini dikirim otomatis oleh Sistem Automasi HR.</p>\n        </div>\n        \n    </div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        48
+      ],
+      "id": "4b4e4889-00ed-4f78-8641-120bfe9e54c8",
+      "name": "Send a message",
+      "webhookId": "59bd9d44-1ba7-4a62-8c74-8d87c76e9607",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "U4h4ZlOpxuH34Hcs",
+          "name": "Gmail account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "92d1ef9d-f827-4bbf-9311-b3ab1a12c66c",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1056,
+        400
+      ],
+      "id": "2af67bd9-67d7-45ce-b4de-cbb9b7a1ae7e",
+      "name": "Webhook",
+      "webhookId": "92d1ef9d-f827-4bbf-9311-b3ab1a12c66c"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "finalbos.g4@gmail.com",
+          "mode": "list",
+          "cachedResultName": "finalbos.g4@gmail.com"
+        },
+        "start": "={{ $('Webhook').item.json.query.start }}",
+        "end": "={{ new Date(new Date($('Webhook').item.json.query.end).getTime() + 86400000).toISOString().split('T')[0] }}",
+        "additionalFields": {
+          "allday": "yes",
+          "summary": "={{ $('Webhook').item.json.query.action == 'approve' ? 'Cuti: ' + $('Webhook').item.json.query.nama + ' (' + $json.property_divisi + ')' : '[DITOLAK HR] Pengajuan Cuti ' + $('Webhook').item.json.query.nama }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        -432,
+        384
+      ],
+      "id": "92ac3cfe-2947-49bc-b68d-80c10d8f5fe0",
+      "name": "Create an event",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xNhmRWZUnrB0rNGA",
+          "name": "Google Calendar account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook').item.json.query.email }}",
+        "subject": "={{ $('Webhook').item.json.query.action === 'approve' ? '✅ Update: Pengajuan Cuti Anda Disetujui' : '❌ Update: Pengajuan Cuti Anda Ditolak' }}",
+        "message": "=<div style=\"font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f9fafb; padding: 40px 10px;\">\n  <div style=\"max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); border: 1px solid #e5e7eb;\">\n    \n    <div style=\"background-color: {{ $('Webhook').item.json.query.action === 'approve' ? '#10b981' : '#ef4444' }}; padding: 15px; text-align: center;\">\n      <span style=\"color: #ffffff; font-weight: bold; letter-spacing: 2px; font-size: 14px;\">\n        {{ $('Webhook').item.json.query.action === 'approve' ? 'APPROVAL SUCCESS' : 'REQUEST UPDATE' }}\n      </span>\n    </div>\n\n    <div style=\"padding: 40px 30px;\">\n      <h2 style=\"margin: 0 0 10px 0; color: #111827; font-size: 24px;\">Halo, {{ $('Webhook').item.json.query.nama }}</h2>\n      <p style=\"color: #4b5563; font-size: 16px; margin-bottom: 30px;\">Berikut adalah pembaruan status terkait pengajuan cuti yang Anda ajukan.</p>\n\n      <div style=\"background-color: #f3f4f6; border-radius: 8px; padding: 25px; text-align: center; margin-bottom: 30px;\">\n        <span style=\"display: block; color: #6b7280; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;\">Keputusan Akhir</span>\n        <div style=\"font-size: 28px; font-weight: 800; color: {{ $('Webhook').item.json.query.action === 'approve' ? '#059669' : '#dc2626' }};\">\n          {{ $('Webhook').item.json.query.action === 'approve' ? 'DISETUJUI' : 'BELUM DISETUJUI' }}\n        </div>\n      </div>\n\n      <div style=\"border-top: 1px solid #e5e7eb; padding-top: 25px;\">\n        <table style=\"width: 100%; font-size: 14px; border-spacing: 0 10px;\">\n          <tr>\n            <td style=\"color: #6b7280; width: 40%;\">Rentang Tanggal</td>\n            <td style=\"color: #111827; font-weight: 600; text-align: right;\">{{ $('Webhook').item.json.query.start }} s/d {{ $('Webhook').item.json.query.end }}</td>\n          </tr>\n          <tr>\n            <td style=\"color: #6b7280;\">Keterangan</td>\n            <td style=\"color: #111827; font-weight: 600; text-align: right;\">\n              {{ $('Webhook').item.json.query.action === 'approve' ? 'Tercatat di Kalender' : 'Ditinjau oleh HR' }}\n            </td>\n          </tr>\n        </table>\n      </div>\n\n      <div style=\"margin-top: 40px; padding-top: 20px; border-top: 1px solid #f3f4f6;\">\n        <p style=\"font-size: 14px; color: #6b7280; margin: 0;\">\n          {{ $('Webhook').item.json.query.action === 'approve' \n             ? 'Selamat beristirahat! Pastikan tugas Anda sudah didelegasikan sebelum masa cuti dimulai.' \n             : 'Mohon maaf, silakan hubungi manajer divisi atau HR untuk mendapatkan rincian lebih lanjut mengenai keputusan ini.' }}\n        </p>\n      </div>\n    </div>\n\n    <div style=\"background-color: #f9fafb; padding: 20px; text-align: center; border-top: 1px solid #e5e7eb;\">\n      <p style=\"margin: 0; font-size: 12px; color: #9ca3af;\">&copy; © 2026 HR Automation System. All rights reserved. Enterprise</p>\n    </div>\n  </div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -224,
+        384
+      ],
+      "id": "0faf13c0-1369-4539-ac12-1dcda2b05184",
+      "name": "Send a message1",
+      "webhookId": "dbf373f7-4331-499a-98db-2665557112f1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "U4h4ZlOpxuH34Hcs",
+          "name": "Gmail account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e95d219f-b5ad-402a-8850-55a744ddd99a",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "aman",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -224,
+        96
+      ],
+      "id": "e9b8e51c-5675-4cce-8fae-50c919f3eb1d",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('On form submission').item.json.Email }}",
+        "subject": "Status Pengajuan Cuti",
+        "message": "=<div style=\"font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; padding: 30px 10px; margin: 0;\">     <div style=\"max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border: 1px solid #e0e0e0;\">                  <div style=\"background-color: #2c3e50; color: #ffffff; padding: 20px; text-align: center;\">             <h2 style=\"margin: 0; font-size: 20px; letter-spacing: 1px;\">STATUS PENGAJUAN CUTI</h2>         </div>          <div style=\"padding: 30px; color: #333333; line-height: 1.6;\">             <p style=\"margin-top: 0; font-size: 16px;\">Halo {{ $json.nama }},</p>             <p style=\"font-size: 15px;\">Mohon maaf, pengajuan cuti Anda untuk tanggal <strong>{{ $json.tanggal_mulai }} s/d {{ $json.tanggal_selesai }}</strong> tidak dapat diproses (<strong><span style=\"color: #e74c3c;\">DITOLAK OTOMATIS</span></strong>).</p>              <div style=\"background-color: #fdf3f2; border-left: 4px solid #e74c3c; padding: 15px; margin: 20px 0; border-radius: 4px;\">                 <p style=\"margin: 5px 0;\"><strong>Alasan Penolakan Sistem:</strong></p>                 <p style=\"margin: 5px 0; color: #c0392b; font-weight: bold;\">{{ $json.alasan }}</p>             </div>              <p style=\"font-size: 15px; margin-bottom: 25px;\">Sistem mendeteksi hal ini berdasarkan data kuota berjalan. Silakan hubungi tim HR atau Atasan Anda jika ada pertanyaan atau butuh penyesuaian jadwal.</p>         </div>          <div style=\"background-color: #fcfcfc; padding: 15px; text-align: center; border-top: 1px solid #eeeeee; font-size: 12px; color: #999999;\">             <p style=\"margin: 0;\">Email ini dikirim otomatis oleh Sistem Automasi HR.</p>         </div>              </div> </div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        192
+      ],
+      "id": "ce9af36a-a9b1-4db6-9c92-57f173ab8390",
+      "name": "Send a message2",
+      "webhookId": "dbf373f7-4331-499a-98db-2665557112f1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "U4h4ZlOpxuH34Hcs",
+          "name": "Gmail account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "databaseId": {
+          "__rl": true,
+          "value": "3527db06-3b70-80ea-b342-e3c2dd1e4bd3",
+          "mode": "list",
+          "cachedResultName": "Data karyawan dan cuti ",
+          "cachedResultUrl": "https://app.notion.com/p/3527db063b7080eab342e3c2dd1e4bd3"
+        },
+        "limit": 100,
+        "filterType": "manual",
+        "filters": {
+          "conditions": [
+            {
+              "key": "Nama|title",
+              "condition": "equals",
+              "titleValue": "={{ $json.Nama }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        -832,
+        96
+      ],
+      "id": "33e2739f-f1c6-439d-9c03-33c8a916bbc3",
+      "name": "Get many database pages",
+      "credentials": {
+        "notionApi": {
+          "id": "88PL3niBiggLpXt7",
+          "name": "Notion account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "update",
+        "pageId": {
+          "__rl": true,
+          "value": "={{ $json.query.notion_id }}",
+          "mode": "id"
+        },
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Approve atau Reject|select",
+              "selectValue": "={{ $json.query.action === 'approve' ? 'Approved' : 'Rejected' }}"
+            },
+            {
+              "key": "Jatah cuti|number",
+              "numberValue": "={{ Number($json.query.jatah_awal) - Number($json.query.jumlah_hari) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        -608,
+        384
+      ],
+      "id": "15583c16-8f40-4153-8a84-ea4c6cbbd2c7",
+      "name": "Update a database page",
+      "credentials": {
+        "notionApi": {
+          "id": "88PL3niBiggLpXt7",
+          "name": "Notion account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c909ae3c-cc90-446c-af39-7d83b7326daf",
+              "leftValue": "={{ $json.query.action }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -832,
+        400
+      ],
+      "id": "4b74284a-7f40-41ad-adb4-6054dcd1a010",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<div style=\"font-family: Arial, sans-serif; text-align: center; padding: 80px 20px; background-color: #f4f7f6; min-height: 100vh;\">\n  <div style=\"background: white; max-width: 400px; margin: auto; padding: 40px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1);\">\n    <div style=\"font-size: 60px; margin-bottom: 20px;\">✅</div>\n    <h1 style=\"color: #2c3e50; margin-bottom: 10px; font-size: 24px;\">Berhasil!</h1>\n    <p style=\"color: #7f8c8d; line-height: 1.6; margin-bottom: 30px;\">\n      Keputusan HR telah tersimpan.<br>Karyawan akan segera menerima notifikasi email.\n    </p>\n    <button onclick=\"window.close()\" style=\"background-color: #3498db; color: white; border: none; padding: 12px 25px; border-radius: 8px; cursor: pointer; font-weight: bold; width: 100%;\">\n      Tutup Halaman\n    </button>\n  </div>\n</div>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        384
+      ],
+      "id": "b258af95-9b3b-44a0-bf41-8539dc0fac9a",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "update",
+        "pageId": {
+          "__rl": true,
+          "value": "={{ $json.query.notion_id }}",
+          "mode": "id"
+        },
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Approve atau Reject|select",
+              "selectValue": "={{ $json.query.action === 'approve' ? 'Approved' : 'Rejected' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        -624,
+        560
+      ],
+      "id": "2fbc2fc2-f5dd-4839-8f0a-b8a1046632a3",
+      "name": "Update a database page1",
+      "credentials": {
+        "notionApi": {
+          "id": "V5JTk9j3RxZR8lZd",
+          "name": "Notion account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Get many database pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many events": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many database pages": {
+      "main": [
+        [
+          {
+            "node": "Get many events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a database page": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Update a database page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update a database page1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a database page1": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a9de06bc-443d-47b7-97a4-95f6573d573d",
+  "meta": {
+    "instanceId": "eb84b2417698068a806fd58ff7ef6f96326be4ddb739d84163bd5d651727eff9"
+  },
+  "id": "QDVBCZV2QyMa1OqU",
+  "tags": []
+}
